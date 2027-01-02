@@ -1,10 +1,12 @@
 import asyncio
 import concurrent.futures
+import logging
 
 import sentry_sdk
 import sqlalchemy as sa
 import tornado.web
 from astropy.utils.iers import conf as iers_conf
+from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.tornado import TornadoIntegration
 
 from baselayer.app.app_server import MainPageHandler
@@ -1158,14 +1160,15 @@ def make_app(cfg, baselayer_handlers, baselayer_settings, process=None, env=None
 
     sentry_endpoint = cfg.get("external_logging.sentry.endpoint")
     traces_sample_rate = cfg.get("external_logging.sentry.traces_sample_rate", 1.0)
-    profiles_sample_rate = cfg.get("external_logging.sentry.profiles_sample_rate", 1.0)
 
     if sentry_endpoint is not None:
         sentry_sdk.init(
             sentry_endpoint,
             traces_sample_rate=traces_sample_rate,
-            profiles_sample_rate=profiles_sample_rate,
-            integrations=[TornadoIntegration()],
+            integrations=[
+                TornadoIntegration(),
+                LoggingIntegration(level=None, event_level=logging.ERROR),
+            ],
         )
 
     app = CustomApplication(handlers, **settings)
