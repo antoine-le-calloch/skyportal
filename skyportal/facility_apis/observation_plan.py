@@ -522,18 +522,17 @@ class MMAAPI(FollowUpAPI):
         await session.commit()
 
     def custom_json_schema(instrument, user, **kwargs):
-        from ..models import DBSession, GalaxyCatalog, InstrumentField
+        from ..models import GalaxyCatalog, InstrumentField, new_session
 
         # An empty list is a valid answer (no catalogs); only a missing kwarg
         # falls back to a per-instrument query, else rendering many instruments
         # re-runs this DISTINCT once each.
         galaxy_catalogs = kwargs.get("galaxy_catalog_names")
         if galaxy_catalogs is None:
-            galaxy_catalogs = (
-                DBSession()
-                .scalars(GalaxyCatalog.select(user, columns=[GalaxyCatalog.name]))
-                .all()
-            )
+            with new_session() as session:
+                galaxy_catalogs = session.scalars(
+                    GalaxyCatalog.select(user, columns=[GalaxyCatalog.name])
+                ).all()
         end_date = instrument.telescope.next_twilight_morning_nautical()
         if end_date is None:
             end_date = str(utcnow_naive() + timedelta(days=1))
@@ -545,17 +544,17 @@ class MMAAPI(FollowUpAPI):
         if instrument_ids_with_references is None:
             # Counting per instrument costs a query each; a caller rendering many
             # of them passes the whole set in instead.
-            has_references = (
-                DBSession()
-                .query(InstrumentField)
-                .filter(
-                    InstrumentField.instrument_id == instrument.id,
-                    InstrumentField.reference_filters.isnot(None),
-                    sa.func.cardinality(InstrumentField.reference_filters) > 0,
+            with new_session() as session:
+                has_references = (
+                    session.query(InstrumentField)
+                    .filter(
+                        InstrumentField.instrument_id == instrument.id,
+                        InstrumentField.reference_filters.isnot(None),
+                        sa.func.cardinality(InstrumentField.reference_filters) > 0,
+                    )
+                    .count()
+                    > 0
                 )
-                .count()
-                > 0
-            )
         else:
             has_references = instrument.id in instrument_ids_with_references
 
